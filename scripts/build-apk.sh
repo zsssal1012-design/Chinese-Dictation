@@ -27,28 +27,50 @@ APK_LABEL="chinese-dictation"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
-SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
 SECRETS_DIR="$REPO_ROOT/.secrets"
 DIST="$REPO_ROOT/dist"
 WORK="$REPO_ROOT/.build"
 
-# ---- 自动定位 build-tools / android.jar（不把版本号写死）----
-BT=""
-for c in "$SDK/build-tools/29.0.3" "$SDK/build-tools/34.0.0" "$SDK/build-tools/33.0.0"; do
-  [ -d "$c" ] && BT="$c" && break
+# ---- 自动定位【可用】的 Android SDK ----
+# 逐个候选根目录探测：该目录下的 build-tools 必须同时具备 aapt 与 d8/dx 才算可用。
+# 注意：某些源（apt 的 android-sdk-build-tools）只装了 aapt/zipalign，没有 d8/dx，
+#       而 GitHub Actions 预装的 SDK 在 /usr/local/lib/android/sdk 是完整的。
+SDK_CANDIDATES=(
+  "$ANDROID_HOME" "$ANDROID_SDK_ROOT"
+  /usr/local/lib/android/sdk /usr/lib/android-sdk /opt/android-sdk /usr/lib/android-sdk-linux
+)
+SDK=""; BT=""
+for root in "${SDK_CANDIDATES[@]}"; do
+  [ -n "$root" ] || continue
+  [ -d "$root/build-tools" ] || continue
+  while IFS= read -r cand; do
+    [ -n "$cand" ] || continue
+    if [ -x "${cand}aapt" ] && { [ -x "${cand}d8" ] || [ -x "${cand}dx" ]; }; then
+      SDK="$root"; BT="${cand%/}"; break 2
+    fi
+  done < <(ls -d "$root"/build-tools/*/ 2>/dev/null | sort -V -r)
 done
-[ -z "$BT" ] && BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
-AJ="$SDK/platforms/android-23/android.jar"
-[ -f "$AJ" ] || AJ="$(ls -d "$SDK"/platforms/android-*/ 2>/dev/null | sort -V | tail -1)android.jar"
 
-echo "[env] ANDROID SDK = $SDK"
-echo "[env] build-tools = $BT"
-echo "[env] android.jar = $AJ"
-if [ ! -d "$BT" ] || [ ! -f "$AJ" ]; then
-  echo "!! 找不到 Android SDK（build-tools / platforms）。"
+if [ -z "$BT" ]; then
+  echo "!! 没找到可用的 build-tools（必须同时有 aapt 和 d8/dx）。已探测以下位置："
+  for root in "${SDK_CANDIDATES[@]}"; do
+    [ -n "$root" ] && echo "   - $root $([ -d "$root" ] && echo '(存在)' || echo '(不存在)')"
+  done
   echo "   本地：apt install android-sdk-build-tools android-sdk-platform-23，或设置 ANDROID_HOME。"
   exit 1
 fi
+
+echo "[env] ANDROID SDK = $SDK"
+echo "[env] build-tools = $BT"
+for t in aapt zipalign apksigner; do
+  [ -x "$BT/$t" ] || { echo "!! build-tools 缺少必需工具：$t（$BT）"; exit 1; }
+done
+echo "  工具自检: aapt/zipalign/apksigner OK ；d8=$([ -x "$BT/d8" ] && echo 有 || echo 无) dx=$([ -x "$BT/dx" ] && echo 有 || echo 无)"
+
+AJ="$SDK/platforms/android-23/android.jar"
+[ -f "$AJ" ] || AJ="$(ls -d "$SDK"/platforms/android-*/ 2>/dev/null | sort -V | tail -1)android.jar"
+echo "[env] android.jar = $AJ"
+[ -f "$AJ" ] || { echo "!! 找不到 android.jar（缺 platforms 目录）"; exit 1; }
 
 mkdir -p "$SECRETS_DIR" "$DIST"
 

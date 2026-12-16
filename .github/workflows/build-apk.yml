@@ -48,23 +48,25 @@ jobs:
         with:
           node-version: '20'
 
-      - name: 安装 Android SDK 工具（build-tools + platform）+ 构建依赖
+      - name: 准备 Android SDK（复用 runner 预装的完整 SDK）
         run: |
-          sudo apt-get update -qq
-          # 零 Gradle 构建链只需要 aapt / zipalign / apksigner 与一个 android.jar
-          sudo apt-get install -y -qq android-sdk-build-tools android-sdk-platform-23 apksigner zipalign python3
-          # 探测 SDK 根目录，让构建脚本能找到（不把路径写死）
-          for d in /usr/lib/android-sdk /usr/lib/android-sdk-linux /opt/android-sdk; do
-            if [ -d "$d" ]; then
-              echo "ANDROID_HOME=$d" >> "$GITHUB_ENV"
-              echo "ANDROID_SDK_ROOT=$d" >> "$GITHUB_ENV"
-              echo "已定位 Android SDK: $d"
-              break
-            fi
+          # 说明：ubuntu-latest runner 预装了完整 Android SDK（含 d8/dx/zipalign/apksigner），
+          # 位于 $ANDROID_HOME（通常 /usr/local/lib/android/sdk）。
+          # 千万不要用 apt 的 android-sdk-build-tools 去"补"——它缺 d8/dx，也不提供 android.jar。
+          echo "预装 ANDROID_HOME = ${ANDROID_HOME:-<未设置>}"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo '--- build-tools ---'
+          ls -d "$SDK"/build-tools/*/ 2>/dev/null || true
+          echo '--- platforms ---'
+          ls -d "$SDK"/platforms/*/ 2>/dev/null | tail -5 || true
+          echo '--- 关键工具自检 ---'
+          BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
+          for t in aapt zipalign apksigner d8; do
+            if [ -e "${BT}${t}" ]; then echo "  ${t}: 有"; else echo "  ${t}: 缺"; fi
           done
-          echo '--- 工具自检 ---'
-          ls -d /usr/lib/android-sdk/build-tools/*/ 2>/dev/null || true
-          ls -d /usr/lib/android-sdk/platforms/*/ 2>/dev/null || true
+          # 只装一个小工具，不碰 SDK 本身
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3 >/dev/null
 
       # ---------- 构建 ----------
       - name: 构建 APK（含 web 打包 + 签名）
