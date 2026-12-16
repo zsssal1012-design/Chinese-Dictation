@@ -1,0 +1,30 @@
+# ---- 依赖与构建产物 ----
+node_modules/
+web/node_modules/
+web/dist/
+build/obj/
+build/gen/
+build/out/
+build/base.apk
+build/aligned.apk
+build/classes.dex
+build/code.jar
+build/res.zip
+
+# ---- 签名与密钥（绝不入库）----
+*.keystore
+*.jks
+*.idsig
+.secrets/
+
+# ---- 系统与编辑器 ----
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+*.swp
+
+# ---- 临时备份 ----
+*.bak_*
+*.bak
