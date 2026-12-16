@@ -121,13 +121,26 @@ javac -nowarn -source 1.8 -target 1.8 -bootclasspath "$AJ" -d "$WORK/obj" "@$WOR
 
 echo "==> 2/6 dex"
 ( cd "$WORK" && jar cf code.jar -C obj . )
+dex_ok=0
+# 优先 d8（新 build-tools 只带 d8）；失败则回退 dx（老 build-tools 只带 dx）
 if [ -x "$BT/d8" ]; then
-  "$BT/d8" --min-api 21 --release --output "$WORK/dexout" "$WORK/code.jar" 2>&1 | tail -3
-  mv "$WORK/dexout/classes.dex" "$WORK/classes.dex"
-else
-  "$BT/dx" --dex --min-sdk-version=21 --output="$WORK/classes.dex" "$WORK/code.jar" 2>&1 | tail -3
+  # 注意1：d8 的 --output 必须是【已存在】的目录，否则报
+  #   "Invalid output: ... Output must be a .zip or .jar archive or an existing directory"
+  # 注意2：显式传 --lib android.jar，避免脱糖时找不到运行时类而报错
+  mkdir -p "$WORK/dexout"
+  if "$BT/d8" --min-api 21 --release --lib "$AJ" --output "$WORK/dexout" "$WORK/code.jar"; then
+    [ -f "$WORK/dexout/classes.dex" ] && mv "$WORK/dexout/classes.dex" "$WORK/classes.dex"
+    dex_ok=1
+  else
+    echo "   !! d8 失败，尝试回退 dx"
+  fi
 fi
-[ -f "$WORK/classes.dex" ] || { echo "!! DEX FAILED"; exit 1; }
+if [ "$dex_ok" = "0" ] && [ -x "$BT/dx" ]; then
+  if "$BT/dx" --dex --min-sdk-version=21 --output="$WORK/classes.dex" "$WORK/code.jar"; then
+    dex_ok=1
+  fi
+fi
+[ "$dex_ok" = "1" ] && [ -f "$WORK/classes.dex" ] || { echo "!! DEX FAILED（d8/dx 都不可用或均失败，见上方日志）"; exit 1; }
 
 echo "==> 3/6 aapt package"
 "$BT/aapt" package -f -M "$MANIFEST_REL" -S "$RES_REL" -A "$ASSETS_REL" -I "$AJ" -m -J "$WORK/gen" -F "$WORK/base.apk" 2>&1 | tail -10
