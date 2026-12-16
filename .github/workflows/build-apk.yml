@@ -83,13 +83,18 @@ jobs:
         run: |
           echo '=== 产物 ==='
           ls -lh dist/
-          echo '=== 签名信息 ==='
           APK="dist/Chinese-Dictation.apk"
           test -f "$APK" || { echo "!! 没有产出 APK"; exit 1; }
-          BT=$(ls -d /usr/lib/android-sdk/build-tools/*/ | sort -V | tail -1)
+          # 从 $ANDROID_HOME 定位 build-tools（不要写死 /usr/lib/android-sdk）
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
+          echo "使用 build-tools: $BT"
+          echo '=== 签名信息 ==='
           "${BT}apksigner" verify --print-certs "$APK" | head -5
           echo '=== 包名与版本 ==='
           "${BT}aapt" dump badging "$APK" | grep '^package:'
+          echo '=== 内置入口页大小（应接近 web/dist）==='
+          python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); print([ (i.filename,i.file_size) for i in z.infolist() if 'index.html' in i.filename])" "$APK"
 
       # ---------- 留存与发布 ----------
       - name: 上传构建产物（Artifact，保留 30 天）
