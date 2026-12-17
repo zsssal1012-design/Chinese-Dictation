@@ -41,23 +41,20 @@ Single-file web app + zero-dependency Android WebView shell. No framework, no se
 
 ## 🚀 三种用起来的方式
 
-**① 双击就能用（推荐给家长）**
-下载 [`dist/chinese-dictation.html`](dist/chinese-dictation.html)，双击用浏览器打开即可。可放桌面、发微信、丢进平板。
+**① 在线玩（最快，零安装）**
+https://zsssal1012-design.github.io/Chinese-Dictation/
 
-**② 装成 App（平板 / 手机）**
-安装 [`dist/Chinese-Dictation.apk`](dist/Chinese-Dictation.apk)。横屏全屏、无地址栏，离线可用。
+**② 下载最新版（固定链接，永远指向最新构建）**
+https://github.com/zsssal1012-design/Chinese-Dictation/releases/latest
+
+里面有 `Chinese-Dictation.apk`（已签名，可直接覆盖安装旧版、数据保留）和 `chinese-dictation.html`（双击就能用）。
+> 每次推代码，GitHub Actions 会自动重新构建并刷新这个 Release，不需要手动发版。
 
 **③ 自己改、自己编译**
 ```bash
-cd web
-npm install
-npm run dev      # 本地开发预览
-npm run build    # 打包成单文件 HTML -> web/dist/index.html
+cd web && npm install && npm run dev    # 本地开发
+bash scripts/build-apk.sh               # 一条命令：web 打包 + 出签名 APK
 ```
-```bash
-bash build/build-apk.sh    # 走 aapt + javac + dx + zipalign + apksigner 出签名 APK
-```
-> 重新出包前请自备签名密钥（keystore **不会**进入本仓库）。
 
 ---
 
