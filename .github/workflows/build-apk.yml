@@ -96,6 +96,20 @@ jobs:
           echo '=== 内置入口页大小（应接近 web/dist）==='
           python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); print([ (i.filename,i.file_size) for i in z.infolist() if 'index.html' in i.filename])" "$APK"
 
+      - name: 读取版本信息
+        id: ver
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT="$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
+          BADGE="$("${BT}aapt" dump badging dist/Chinese-Dictation.apk)"
+          VC="$(echo "$BADGE" | grep '^package:' | grep -o "versionCode='[^']*'" | cut -d"'" -f2)"
+          VN="$(echo "$BADGE" | grep '^package:' | grep -o "versionName='[^']*'" | cut -d"'" -f2)"
+          PKG="$(echo "$BADGE" | grep '^package:' | sed "s/.*name='\([^']*\)'.*/\1/")"
+          echo "version_code=$VC" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VN" >> "$GITHUB_OUTPUT"
+          echo "pkg=$PKG"         >> "$GITHUB_OUTPUT"
+          echo "版本：versionCode=$VC versionName=$VN 包名=$PKG"
+
       # ---------- 留存与发布 ----------
       - name: 上传构建产物（Artifact，保留 30 天）
         uses: actions/upload-artifact@v4
@@ -106,7 +120,39 @@ jobs:
             dist/chinese-dictation.html
           retention-days: 30
 
-      - name: 打 tag 时自动发 Release
+      # 每次 main 有更新就刷新同一个滚动 Release：下载地址永远固定，随时拿到最新包
+      - name: "最新构建（自动更新）"
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 最新构建（自动更新）
+          make_latest: true
+          body: |
+            > 🤖 本 Release 由 GitHub Actions 自动生成并持续刷新，无需手动操作。
+
+            | 项目 | 值 |
+            |---|---|
+            | 包名 | `${{ steps.ver.outputs.pkg }}` |
+            | versionCode | `${{ steps.ver.outputs.version_code }}` |
+            | versionName | `${{ steps.ver.outputs.version_name }}` |
+            | 提交 | `${{ github.sha }}` |
+
+            ### 下载
+            - APK — Android 安装包（已签名，可直接覆盖安装旧版）
+            - HTML — 单文件网页版，双击用浏览器打开
+
+            ### 在线体验
+            https://zsssal1012-design.github.io/Chinese-Dictation/
+
+            ---
+            <sub>下载永久固定链接：https://github.com/zsssal1012-design/Chinese-Dictation/releases/latest</sub>
+          files: |
+            dist/Chinese-Dictation.apk
+            dist/chinese-dictation.html
+
+      # 正式版本：打 tag（如 v1.1）时额外发一个带版本号的 Release
+      - name: 打 tag 时发版本 Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
