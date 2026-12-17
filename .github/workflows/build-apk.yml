@@ -104,7 +104,8 @@ jobs:
           BADGE="$("${BT}aapt" dump badging dist/Chinese-Dictation.apk)"
           VC="$(echo "$BADGE" | grep '^package:' | grep -o "versionCode='[^']*'" | cut -d"'" -f2)"
           VN="$(echo "$BADGE" | grep '^package:' | grep -o "versionName='[^']*'" | cut -d"'" -f2)"
-          PKG="$(echo "$BADGE" | grep '^package:' | sed "s/.*name='\([^']*\)'.*/\1/")"
+          # 只匹配行首的 package: name=，否则贪婪匹配会吃到 platformBuildVersionName
+          PKG="$(echo "$BADGE" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
           echo "version_code=$VC" >> "$GITHUB_OUTPUT"
           echo "version_name=$VN" >> "$GITHUB_OUTPUT"
           echo "pkg=$PKG"         >> "$GITHUB_OUTPUT"
